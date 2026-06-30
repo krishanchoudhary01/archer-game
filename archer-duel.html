@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Archer Duel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --amber:#e8a33d;
+    --danger:#e63946;
+    --good:#5fb38a;
+    --cream:#f1faee;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    height:100%;
+    background:#06090c;
+    font-family:'Rubik',sans-serif;
+    color:var(--cream);
+    overflow:hidden;
+    touch-action:none;
+    -webkit-user-select:none; user-select:none;
+  }
+  #wrap{ position:relative; width:100%; height:100vh; display:flex; align-items:center; justify-content:center; }
+  #stage{ position:relative; width:100%; max-width:920px; aspect-ratio:3/2; max-height:100vh; }
+  canvas{ width:100%; height:100%; display:block; cursor:crosshair; border-radius:4px;
+    box-shadow:0 0 0 1px rgba(232,163,61,0.15), 0 30px 60px -20px rgba(0,0,0,0.7); }
+
+  .hud{ position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between;
+    align-items:flex-start; padding:14px 16px; pointer-events:none; gap:8px; }
+  .hpblock{ width:36%; display:flex; align-items:center; gap:8px; }
+  .hpblock.right{ flex-direction:row-reverse; }
+  .avatar{ flex:none; width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    font-size:16px; border:1.5px solid rgba(255,255,255,0.18); box-shadow:0 4px 10px rgba(0,0,0,0.4); }
+  .avatar.you{ background:linear-gradient(150deg,#2b4a63,#1b3346); }
+  .avatar.bot{ background:linear-gradient(150deg,#5a2a30,#3a1c20); }
+  .hpcol{ flex:1; min-width:0; }
+  .hplabel{ font-size:10.5px; letter-spacing:0.1em; text-transform:uppercase; color:#9fb3aa; margin-bottom:4px;
+    font-weight:600; display:flex; justify-content:space-between; }
+  .hpblock.right .hplabel{ flex-direction:row-reverse; }
+  .hplabel .hpnum{ color:var(--cream); font-weight:800; }
+  .hpbar{ height:12px; border-radius:3px; background:rgba(255,255,255,0.07);
+    border:1px solid rgba(255,255,255,0.16); overflow:hidden; clip-path:polygon(0 0,100% 0,96% 100%,0% 100%); }
+  .hpblock.right .hpbar{ clip-path:polygon(4% 0,100% 0,100% 100%,0% 100%); }
+  .hpfill{ height:100%; background:linear-gradient(90deg,#4f9e74,#7fd6a8); transition:width 0.25s ease;
+    box-shadow:0 0 10px rgba(127,214,168,0.5) inset; }
+  .hpblock.right .hpfill{ float:right; background:linear-gradient(90deg,#c4313e,#ff7b86);
+    box-shadow:0 0 10px rgba(255,123,134,0.5) inset; }
+
+  .topcenter{ position:absolute; top:10px; left:50%; transform:translateX(-50%); text-align:center;
+    pointer-events:none; }
+  .vsbadge{ font-family:'Anton',sans-serif; font-size:13px; letter-spacing:0.08em; color:var(--amber);
+    background:rgba(13,27,42,0.75); border:1px solid rgba(232,163,61,0.35); border-radius:6px;
+    padding:3px 10px; }
+  .intensity{ margin-top:5px; width:120px; height:5px; border-radius:3px; background:rgba(255,255,255,0.08);
+    overflow:hidden; border:1px solid rgba(255,255,255,0.12); }
+  .intensity-fill{ height:100%; width:0%; background:linear-gradient(90deg,#e8a33d,#e63946); transition:width 0.4s linear; }
+
+  .warn{ position:absolute; left:50%; top:18%; transform:translateX(-50%); font-family:'Anton',sans-serif;
+    color:var(--danger); font-size:clamp(16px,3vw,24px); letter-spacing:0.06em; opacity:0; pointer-events:none;
+    text-shadow:0 0 14px rgba(230,57,70,0.7); }
+
+  .popup{ position:absolute; font-family:'Anton',sans-serif; font-size:clamp(16px,3.2vw,26px);
+    pointer-events:none; opacity:0; transform:translate(-50%,-50%); text-shadow:0 3px 14px rgba(0,0,0,0.6); }
+
+  .hint{ position:absolute; bottom:14px; right:16px; font-size:11px; color:rgba(241,250,238,0.55);
+    text-align:right; line-height:1.5; pointer-events:none; }
+  .hint kbd{ font-size:10px; }
+
+  .movebtns{ position:absolute; bottom:14px; left:16px; display:flex; gap:8px; }
+  .movebtns button{ width:58px; height:50px; border-radius:10px; border:1px solid rgba(232,163,61,0.4);
+    background:rgba(13,27,42,0.78); color:var(--amber); font-size:20px; font-weight:800;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 6px 14px -6px rgba(0,0,0,0.6); }
+  .movebtns button:active{ background:rgba(232,163,61,0.25); transform:translateY(1px); }
+
+  .overlay{ position:absolute; inset:0; background:rgba(6,9,12,0.9); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; gap:14px; padding:24px; border-radius:4px; }
+  .overlay h1{ font-family:'Anton',sans-serif; font-size:clamp(28px,6.5vw,50px); color:var(--amber); letter-spacing:0.03em; }
+  .overlay p{ max-width:440px; font-size:13.5px; line-height:1.65; color:#cdd9d2; }
+  .overlay .stats{ display:flex; gap:22px; margin:6px 0; flex-wrap:wrap; justify-content:center; }
+  .overlay .stat{ text-align:center; }
+  .overlay .stat .num{ font-family:'Anton',sans-serif; font-size:26px; color:var(--cream); }
+  .overlay .stat .lbl{ font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:#7d9189; }
+  button.cta{ font-family:'Rubik',sans-serif; font-weight:800; letter-spacing:0.05em; text-transform:uppercase;
+    font-size:14px; background:var(--amber); color:#1b1304; border:none; padding:12px 26px; border-radius:6px; cursor:pointer; }
+  .hidden{ display:none !important; }
+  kbd{ background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <div class="hud">
+      <div class="hpblock">
+        <div class="avatar you">&#127993;</div>
+        <div class="hpcol">
+          <div class="hplabel"><span>You</span><span class="hpnum" id="playerHpNum">100</span></div>
+          <div class="hpbar"><div class="hpfill" id="playerHp" style="width:100%"></div></div>
+        </div>
+      </div>
+      <div class="hpblock right">
+        <div class="avatar bot">&#128123;</div>
+        <div class="hpcol">
+          <div class="hplabel"><span>Bot</span><span class="hpnum" id="botHpNum">100</span></div>
+          <div class="hpbar"><div class="hpfill" id="botHp" style="width:100%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="topcenter">
+      <div class="vsbadge">VS</div>
+      <div class="intensity"><div class="intensity-fill" id="intensityFill"></div></div>
+    </div>
+
+    <div class="warn" id="warnText">INCOMING</div>
+    <div class="popup" id="popup1"></div>
+    <div class="popup" id="popup2"></div>
+
+    <div class="hint" id="hintText">A / D — dodge<br>Drag &amp; release — shoot</div>
+
+    <div class="movebtns">
+      <button id="btnLeft">&#9664;</button>
+      <button id="btnRight">&#9654;</button>
+    </div>
+
+    <div class="overlay" id="startOverlay">
+      <h1>ARCHER DUEL</h1>
+      <p>
+        Move with <kbd>A</kbd>/<kbd>D</kbd> or the side buttons to dodge.<br>
+        Drag back anywhere on screen to draw your bow, release to fire.<br>
+        Watch the bot — when it raises its bow, an arrow is coming. Move out of the way.<br>
+        Headshots hit harder. First to zero HP loses.
+      </p>
+      <button class="cta" id="startBtn">ENTER THE DUEL</button>
+    </div>
+
+    <div class="overlay hidden" id="endOverlay">
+      <h1 id="endTitle">VICTORY</h1>
+      <div class="stats">
+        <div class="stat"><div class="num" id="fHeadshots">0</div><div class="lbl">Headshots</div></div>
+        <div class="stat"><div class="num" id="fHits">0</div><div class="lbl">Hits Landed</div></div>
+        <div class="stat"><div class="num" id="fDodges">0</div><div class="lbl">Arrows Dodged</div></div>
+      </div>
+      <button class="cta" id="restartBtn">FIGHT AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let dpr = Math.max(1, window.devicePixelRatio || 1);
+let LW=900, LH=600;
+
+function resize(){
+  const rect = canvas.parentElement.getBoundingClientRect();
+  LW = rect.width; LH = rect.height;
+  canvas.width = LW*dpr; canvas.height = LH*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resize);
+
+const GRAVITY = 0.5;
+const POWER_SCALE = 0.165;
+const MAX_PULL = 130;
+
+function groundY(){ return LH*0.84; }
+function bowY(){ return groundY()-66; }
+
+let player, bot, arrows, groundArrows, particles, keys, dragging, dragPos;
+let running=false, elapsed=0, stats={headshots:0,hits:0,dodges:0};
+
+function makePlayer(){
+  return {
+    x: LW*0.16, vx:0, facing:1,
+    minX: LW*0.06, maxX: LW*0.32,
+    headR:18, bodyW:34, bodyH:78,
+    hp:100, maxHp:100,
+    recoil:0, hitFlash:0, sway:0
+  };
+}
+function makeBot(){
+  return {
+    x: LW*0.84, vx:0, facing:-1,
+    minX: LW*0.68, maxX: LW*0.94,
+    headR:18, bodyW:34, bodyH:78,
+    hp:100, maxHp:100,
+    state:'idle', stateT: 1200+Math.random()*900,
+    drawDuration: 750,
+    recoil:0, hitFlash:0, sway:Math.random()*10,
+    dodgeCD:0
+  };
+}
+
+function resetGame(){
+  player = makePlayer();
+  bot = makeBot();
+  arrows = [];
+  groundArrows = [];
+  particles = [];
+  keys = {left:false,right:false};
+  dragging=false; dragPos=null;
+  elapsed=0;
+  stats={headshots:0,hits:0,dodges:0};
+  updateHpUI();
+}
+
+function updateHpUI(){
+  document.getElementById('playerHp').style.width = Math.max(0,player.hp)+'%';
+  document.getElementById('botHp').style.width = Math.max(0,bot.hp)+'%';
+  document.getElementById('playerHpNum').textContent = Math.max(0,Math.round(player.hp));
+  document.getElementById('botHpNum').textContent = Math.max(0,Math.round(bot.hp));
+}
+
+// ---------- input ----------
+function getPos(e){
+  const rect = canvas.getBoundingClientRect();
+  const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+  return {x:cx, y:cy};
+}
+function playerAnchor(){ return {x: player.x + 14, y: bowY()}; }
+
+function hasPlayerArrow(){ return arrows.some(a=>a.owner==='player'); }
+
+function onDown(e){
+  if(!running) return;
+  e.preventDefault();
+  if(hasPlayerArrow()) return;
+  dragging = true;
+  dragPos = getPos(e);
+}
+function onMove(e){
+  if(!dragging) return;
+  e.preventDefault();
+  const p = getPos(e);
+  const a = playerAnchor();
+  const dx = p.x-a.x, dy = p.y-a.y;
+  const dist = Math.min(Math.hypot(dx,dy), MAX_PULL);
+  const ang = Math.atan2(dy,dx);
+  dragPos = { x:a.x+Math.cos(ang)*dist, y:a.y+Math.sin(ang)*dist };
+}
+function onUp(e){
+  if(!dragging) return;
+  dragging=false;
+  const a = playerAnchor();
+  const dx = a.x-dragPos.x, dy = a.y-dragPos.y;
+  const pull = Math.hypot(dx,dy);
+  dragPos=null;
+  if(pull<14) return;
+  const vx = dx*POWER_SCALE, vy = dy*POWER_SCALE;
+  if(vx<=0) return; // must aim forward (toward bot)
+  arrows.push({owner:'player', x:a.x, y:a.y, vx, vy, rot:Math.atan2(vy,vx)});
+  player.recoil = 10;
+}
+canvas.addEventListener('mousedown', onDown);
+canvas.addEventListener('mousemove', onMove);
+window.addEventListener('mouseup', onUp);
+canvas.addEventListener('touchstart', onDown, {passive:false});
+canvas.addEventListener('touchmove', onMove, {passive:false});
+canvas.addEventListener('touchend', onUp);
+
+window.addEventListener('keydown', e=>{
+  if(e.code==='ArrowLeft'||e.code==='KeyA') keys.left=true;
+  if(e.code==='ArrowRight'||e.code==='KeyD') keys.right=true;
+});
+window.addEventListener('keyup', e=>{
+  if(e.code==='ArrowLeft'||e.code==='KeyA') keys.left=false;
+  if(e.code==='ArrowRight'||e.code==='KeyD') keys.right=false;
+});
+function bindHold(id, key){
+  const el = document.getElementById(id);
+  const on=(e)=>{e.preventDefault(); keys[key]=true;};
+  const off=(e)=>{e.preventDefault(); keys[key]=false;};
+  el.addEventListener('mousedown',on); el.addEventListener('mouseup',off); el.addEventListener('mouseleave',off);
+  el.addEventListener('touchstart',on,{passive:false}); el.addEventListener('touchend',off);
+}
+bindHold('btnLeft','left'); bindHold('btnRight','right');
+
+// ---------- update ----------
+function updatePlayerMovement(dt){
+  const accel=0.7, maxSpeed=3.4, fr=0.86;
+  if(keys.left) player.vx -= accel*(dt/16);
+  if(keys.right) player.vx += accel*(dt/16);
+  player.vx *= fr;
+  player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+  player.x += player.vx*(dt/16);
+  player.x = Math.max(player.minX, Math.min(player.maxX, player.x));
+  if(player.recoil>0) player.recoil -= 1*(dt/16);
+  if(player.hitFlash>0) player.hitFlash -= 1*(dt/16);
+}
+
+function predictedHitOnBot(arrow){
+  // quick forward-simulate to see if an incoming player arrow is on track to hit bot soon
+  let x=arrow.x,y=arrow.y,vx=arrow.vx,vy=arrow.vy;
+  for(let i=0;i<26;i++){
+    vy+=GRAVITY; x+=vx; y+=vy;
+    if(Math.hypot(x-bot.x,y-bowY())<60) return true;
+    if(x>bot.maxX+40) break;
+  }
+  return false;
+}
+
+function updateBotAI(dt){
+  bot.sway += 0.03*(dt/16);
+  if(bot.dodgeCD>0) bot.dodgeCD -= dt;
+
+  // light reactive dodge if a player arrow looks dangerous
+  const incoming = arrows.find(a=>a.owner==='player');
+  if(incoming && bot.dodgeCD<=0 && predictedHitOnBot(incoming) && Math.random()<0.035*(dt/16)){
+    bot.vx = (Math.random()<0.5?-1:1) * 2.6;
+    bot.dodgeCD = 700;
+  }
+  bot.vx *= 0.9;
+  bot.x += bot.vx*(dt/16);
+  bot.x = Math.max(bot.minX, Math.min(bot.maxX, bot.x));
+
+  if(bot.recoil>0) bot.recoil -= 1*(dt/16);
+  if(bot.hitFlash>0) bot.hitFlash -= 1*(dt/16);
+
+  if(bot.state==='idle'){
+    bot.stateT -= dt;
+    if(bot.stateT<=0){
+      bot.state='draw'; bot.stateT=bot.drawDuration;
+      showWarn();
+    }
+  } else if(bot.state==='draw'){
+    bot.stateT -= dt;
+    if(bot.stateT<=0){
+      fireBotArrow();
+      const diff = Math.min(1, elapsed/35000);
+      bot.state='idle';
+      bot.stateT = (2200-diff*1300) + Math.random()*900;
+      bot.drawDuration = Math.max(420, 780-diff*300);
+    }
+  }
+}
+
+function showWarn(){
+  const el = document.getElementById('warnText');
+  el.style.transition='none'; el.style.opacity='1';
+  setTimeout(()=>{ el.style.transition='opacity 0.5s ease'; el.style.opacity='0'; }, bot.drawDuration*0.8);
+}
+
+function fireBotArrow(){
+  // Time-based targeting: pick a flight duration, then solve the exact vx/vy
+  // needed to land precisely on the player's CURRENT x after that many frames.
+  // This guarantees the arrow actually travels to the player instead of capping
+  // out at a fixed max range (the old bug — speed was clamped, so far shots
+  // always fell short at the same spot regardless of where the player stood).
+  const diff = Math.min(1, elapsed/35000);
+  const N = Math.round((58 - diff*24) + (Math.random()*8-4)); // frames of flight, gets faster over time
+  const a = {x: bot.x-14, y: bowY()};
+  const dxTotal = player.x - a.x;
+  const vx = dxTotal / N;
+  const vy0 = -GRAVITY * (N+1) / 2; // returns to launch height after N frames
+  arrows.push({owner:'bot', x:a.x, y:a.y, vx, vy:vy0, rot:Math.atan2(vy0,vx)});
+  bot.recoil = 10;
+}
+
+function stepArrows(dt){
+  for(let i=arrows.length-1;i>=0;i--){
+    const a = arrows[i];
+    const substeps=4;
+    let resolved=false;
+    for(let s=0;s<substeps && !resolved;s++){
+      a.vy += GRAVITY*(dt/(16*substeps));
+      a.x += a.vx*(dt/(16*substeps));
+      a.y += a.vy*(dt/(16*substeps));
+      a.rot = Math.atan2(a.vy,a.vx);
+
+      if(a.owner==='player'){
+        if(hitTest(a, bot)){ resolveHit('player', a); resolved=true; break; }
+      } else {
+        if(hitTest(a, player)){ resolveHit('bot', a); resolved=true; break; }
+      }
+      if(a.y>groundY() || a.x<-30 || a.x>LW+30){
+        groundArrows.push({x:Math.min(Math.max(a.x,0),LW), y:Math.min(a.y,groundY()), rot:a.rot});
+        if(groundArrows.length>8) groundArrows.shift();
+        if(a.owner==='bot') stats.dodges++;
+        resolved=true;
+        break;
+      }
+    }
+    if(resolved) arrows.splice(i,1);
+  }
+}
+
+function hitTest(a, target){
+  const cx=target.x, cy=bowY();
+  const dHead = Math.hypot(a.x-cx, a.y-cy);
+  if(dHead < target.headR+4) { a._part='head'; return true; }
+  const bx0=cx-target.bodyW/2, bx1=cx+target.bodyW/2;
+  const by0=cy+target.headR-2, by1=cy+target.headR+target.bodyH;
+  if(a.x>bx0 && a.x<bx1 && a.y>by0 && a.y<by1){ a._part='body'; return true; }
+  return false;
+}
+
+function resolveHit(shooter, a){
+  const dmgHead = shooter==='player' ? 38 : 32;
+  const dmgBody = 16;
+  const dmg = a._part==='head' ? dmgHead : dmgBody;
+  if(shooter==='player'){
+    bot.hp = Math.max(0, bot.hp-dmg);
+    bot.hitFlash = 16;
+    stats.hits++;
+    if(a._part==='head') stats.headshots++;
+    popup(a._part==='head'?'HEADSHOT':'HIT', a._part==='head'?'#e63946':'#e8a33d', a.x, a.y, 1);
+    spawnParticles(a.x,a.y, a._part==='head'?'#e63946':'#e8a33d');
+  } else {
+    player.hp = Math.max(0, player.hp-dmg);
+    player.hitFlash = 16;
+    popup(a._part==='head'?'HEADSHOT!':'HIT', a._part==='head'?'#e63946':'#e8a33d', a.x, a.y, 2);
+    spawnParticles(a.x,a.y, a._part==='head'?'#e63946':'#e8a33d');
+  }
+  updateHpUI();
+  if(bot.hp<=0 || player.hp<=0) endDuel(bot.hp<=0);
+}
+
+function popup(text,color,x,y,slot){
+  const el = document.getElementById('popup'+slot);
+  el.textContent=text; el.style.color=color;
+  el.style.left=x+'px'; el.style.top=y+'px';
+  el.style.transition='none'; el.style.opacity='0'; el.style.transform='translate(-50%,-50%) scale(0.6)';
+  requestAnimationFrame(()=>{
+    el.style.transition='opacity 0.55s ease, transform 0.55s cubic-bezier(.2,.8,.3,1.3)';
+    el.style.opacity='1'; el.style.transform='translate(-50%,-65%) scale(1)';
+  });
+  setTimeout(()=>{ el.style.opacity='0'; }, 550);
+}
+
+function spawnParticles(x,y,color){
+  for(let i=0;i<12;i++){
+    const ang=Math.random()*Math.PI*2, spd=1+Math.random()*3;
+    particles.push({x,y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,life:28,color});
+  }
+}
+
+let shakeT=0;
+function endDuel(playerWon){
+  running=false;
+  shakeT=0;
+  document.getElementById('endTitle').textContent = playerWon ? 'VICTORY' : 'DEFEATED';
+  document.getElementById('endTitle').style.color = playerWon ? '#5fb38a' : '#e63946';
+  document.getElementById('fHeadshots').textContent = stats.headshots;
+  document.getElementById('fHits').textContent = stats.hits;
+  document.getElementById('fDodges').textContent = stats.dodges;
+  document.getElementById('endOverlay').classList.remove('hidden');
+}
+
+// ---------- drawing ----------
+function drawBackground(){
+  const g = ctx.createLinearGradient(0,0,0,LH);
+  g.addColorStop(0,'#0d1b2a'); g.addColorStop(0.55,'#1b3a4b');
+  g.addColorStop(0.9,'#16261f'); g.addColorStop(1,'#0e1a14');
+  ctx.fillStyle=g; ctx.fillRect(0,0,LW,LH);
+
+  ctx.fillStyle='rgba(20,40,35,0.5)';
+  for(let i=0;i<7;i++){
+    const tx=(i/7)*LW+10;
+    ctx.beginPath();
+    ctx.moveTo(tx,groundY()-6); ctx.lineTo(tx+20,groundY()-6); ctx.lineTo(tx+10,groundY()-60-(i%3)*10);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle='#16261f'; ctx.fillRect(0,groundY(),LW,LH-groundY());
+  ctx.strokeStyle='rgba(232,163,61,0.1)'; ctx.lineWidth=1;
+  for(let i=0;i<LW;i+=26){ ctx.beginPath(); ctx.moveTo(i,groundY()); ctx.lineTo(i-8,LH); ctx.stroke(); }
+}
+
+function drawArcher(ent, color, flashColor){
+  const cx = ent.x, cy = bowY();
+  const sway = Math.sin((ent.sway||0))*1.2;
+  const flash = ent.hitFlash>0;
+  ctx.save();
+  ctx.translate(cx+sway, 0);
+  ctx.scale(ent.facing,1);
+
+  // legs
+  ctx.strokeStyle = flash? '#ff8a8a' : '#2c3e45';
+  ctx.lineWidth=8; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-8,cy+ent.headR+ent.bodyH); ctx.lineTo(-12,groundY());
+  ctx.moveTo(8,cy+ent.headR+ent.bodyH); ctx.lineTo(12,groundY());
+  ctx.stroke();
+
+  // body
+  ctx.fillStyle = flash ? '#e63946' : color;
+  ctx.fillRect(-ent.bodyW/2, cy+ent.headR-2, ent.bodyW, ent.bodyH);
+
+  // bow arm + bow
+  const drawAmt = ent.state==='draw' ? 1-(ent.stateT/ent.drawDuration) : 0;
+  ctx.strokeStyle='#5a4632'; ctx.lineWidth=5;
+  ctx.beginPath(); ctx.arc(18, cy+ent.headR+20, 38, -Math.PI*0.6, Math.PI*0.6); ctx.stroke();
+  const nockX = 18 - drawAmt*26 - (ent.recoil||0);
+  ctx.strokeStyle='rgba(241,250,238,0.8)'; ctx.lineWidth=1.6;
+  ctx.beginPath();
+  ctx.moveTo(18+38*Math.cos(-Math.PI*0.6), cy+ent.headR+20+38*Math.sin(-Math.PI*0.6));
+  ctx.lineTo(nockX, cy+ent.headR+20);
+  ctx.lineTo(18+38*Math.cos(Math.PI*0.6), cy+ent.headR+20+38*Math.sin(Math.PI*0.6));
+  ctx.stroke();
+  if(ent.state==='draw' || (ent.owner==='player')){
+    ctx.strokeStyle='#cdd9d2'; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.moveTo(nockX,cy+ent.headR+20); ctx.lineTo(nockX-22,cy+ent.headR+20); ctx.stroke();
+  }
+
+  // head
+  ctx.beginPath(); ctx.arc(0, cy, ent.headR, 0, Math.PI*2);
+  ctx.fillStyle = flash ? '#ff8a8a' : '#d9b08c'; ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,0.25)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#1b1304';
+  ctx.beginPath(); ctx.arc(6,cy-1,1.6,0,Math.PI*2); ctx.fill();
+
+  ctx.restore();
+
+  if(ent.state==='draw'){
+    ctx.fillStyle='rgba(230,57,70,0.85)';
+    ctx.beginPath(); ctx.arc(cx, cy-ent.headR-16, 4, 0, Math.PI*2); ctx.fill();
+  }
+}
+
+function drawArrowShape(x,y,rot,color){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot);
+  ctx.strokeStyle=color||'#cdd9d2'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(-24,0); ctx.lineTo(7,0); ctx.stroke();
+  ctx.fillStyle='#e8a33d';
+  ctx.beginPath(); ctx.moveTo(7,0); ctx.lineTo(-2,-5); ctx.lineTo(-2,5); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#7d9189'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(-24,0); ctx.lineTo(-30,-5); ctx.moveTo(-24,0); ctx.lineTo(-30,5); ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlayerAimGuide(){
+  const a = playerAnchor();
+  if(dragging && dragPos){
+    const dx=a.x-dragPos.x, dy=a.y-dragPos.y;
+    const rot=Math.atan2(dy,dx);
+    drawArrowShape(dragPos.x,dragPos.y,rot,'#f1faee');
+    const pull=Math.hypot(dx,dy), pct=pull/MAX_PULL;
+    ctx.fillStyle='rgba(13,27,42,0.6)'; ctx.fillRect(a.x-40,a.y-58,80,8);
+    ctx.fillStyle = pct>0.8?'#e63946':'#e8a33d'; ctx.fillRect(a.x-40,a.y-58,80*pct,8);
+    if(dx>0){
+      let px=a.x,py=a.y,pvx=dx*POWER_SCALE,pvy=dy*POWER_SCALE;
+      ctx.fillStyle='rgba(241,250,238,0.3)';
+      for(let i=0;i<24;i++){
+        pvy+=GRAVITY; px+=pvx; py+=pvy;
+        if(i%2===0){ ctx.beginPath(); ctx.arc(px,py,2,0,Math.PI*2); ctx.fill(); }
+        if(py>groundY()||px>LW) break;
+      }
+    }
+  }
+}
+
+function drawParticles(dt){
+  particles = particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    p.x+=p.vx*(dt/16); p.y+=p.vy*(dt/16); p.vy+=0.08*(dt/16); p.life-=1*(dt/16);
+    ctx.globalAlpha=Math.max(0,p.life/28); ctx.fillStyle=p.color; ctx.fillRect(p.x-2,p.y-2,4,4); ctx.globalAlpha=1;
+  });
+}
+
+function drawGroundArrows(){ groundArrows.forEach(g=>drawArrowShape(g.x,g.y,g.rot,'#7d9189')); }
+
+function drawVignette(){
+  if(player.hitFlash>0){
+    ctx.fillStyle=`rgba(230,57,70,${(player.hitFlash/16)*0.35})`;
+    ctx.fillRect(0,0,LW,LH);
+  }
+}
+
+let lastT = performance.now();
+function loop(t){
+  const dt = Math.min(32, t-lastT); lastT=t;
+  ctx.save();
+  if(running){
+    elapsed += dt;
+    updatePlayerMovement(dt);
+    updateBotAI(dt);
+    stepArrows(dt);
+    const intEl = document.getElementById('intensityFill');
+    if(intEl) intEl.style.width = (Math.min(1, elapsed/35000)*100)+'%';
+  }
+  ctx.clearRect(0,0,LW,LH);
+  drawBackground();
+  drawGroundArrows();
+  drawArcher(bot, '#3a4f5c');
+  drawArcher(player, '#34506b');
+  arrows.forEach(a=>drawArrowShape(a.x,a.y,a.rot,'#f1faee'));
+  drawParticles(dt);
+  if(running) drawPlayerAimGuide();
+  drawVignette();
+  ctx.restore();
+  requestAnimationFrame(loop);
+}
+
+function start(){
+  resize();
+  resetGame();
+  running = true;
+  document.getElementById('startOverlay').classList.add('hidden');
+  document.getElementById('endOverlay').classList.add('hidden');
+  const hint = document.getElementById('hintText');
+  hint.style.transition='none'; hint.style.opacity='1';
+  setTimeout(()=>{ hint.style.transition='opacity 1s ease'; hint.style.opacity='0.25'; }, 4000);
+}
+document.getElementById('startBtn').addEventListener('click', start);
+document.getElementById('restartBtn').addEventListener('click', start);
+
+resize();
+player = makePlayer(); bot = makeBot(); arrows=[]; groundArrows=[]; particles=[];
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
